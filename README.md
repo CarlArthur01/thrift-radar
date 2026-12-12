@@ -1,6 +1,6 @@
 # Thrift Radar
 
-Bevakar **Vinted**, **Sellpy** och **Tradera** efter begagnade plagg som liknar dina referensbilder,
+Bevakar **Vinted** och **Sellpy** efter begagnade plagg som liknar dina referensbilder,
 och skickar en push-notis med direktlänk så fort något nytt dyker upp.
 
 - Körs gratis på GitHub Actions var 15:e minut (publikt repo = obegränsade minuter).
@@ -23,7 +23,6 @@ och skickar en push-notis med direktlänk så fort något nytt dyker upp.
 | Hemlighet | Vad |
 |---|---|
 | `NTFY_TOPIC` | Din hemliga ntfy-kanal. Prenumerera på samma namn i ntfy-appen. |
-| `TRADERA_APP_ID`, `TRADERA_APP_KEY` | Från ditt gratis utvecklarkonto på api.tradera.com. Utan dem hoppas Tradera över. |
 
 ## ref.json
 
@@ -38,7 +37,7 @@ och skickar en push-notis med direktlänk så fort något nytt dyker upp.
   "brands": ["Our Legacy", "Acne"],
   "exclude": ["barn", "fuskmocka"],
   "comment": "Gärna vintage, rak passform",
-  "sources": ["vinted", "sellpy", "tradera"],
+  "sources": ["vinted", "sellpy"],
   "threshold": null,
   "active": true
 }

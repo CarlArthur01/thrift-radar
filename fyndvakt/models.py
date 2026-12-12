@@ -9,7 +9,7 @@ from pathlib import Path
 class Item:
     """En annons från någon av sajterna, i ett gemensamt format."""
 
-    source: str  # "vinted" | "sellpy" | "tradera"
+    source: str  # "vinted" | "sellpy"
     id: str
     title: str
     price: float | None
@@ -46,7 +46,7 @@ class Reference:
     brands: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
     comment: str = ""
-    sources: list[str] = field(default_factory=lambda: ["vinted", "sellpy", "tradera"])
+    sources: list[str] = field(default_factory=lambda: ["vinted", "sellpy"])
     threshold: float | None = None
     active: bool = True
 
@@ -85,7 +85,7 @@ class Reference:
             brands=[s.lower() for s in as_list(cfg.get("brands"))],
             exclude=[s.lower() for s in as_list(cfg.get("exclude"))],
             comment=cfg.get("comment", ""),
-            sources=as_list(cfg.get("sources")) or ["vinted", "sellpy", "tradera"],
+            sources=as_list(cfg.get("sources")) or ["vinted", "sellpy"],
             threshold=as_num(cfg.get("threshold")),
             active=bool(cfg.get("active", True)),
         )

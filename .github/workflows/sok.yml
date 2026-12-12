@@ -55,8 +55,6 @@ jobs:
       - name: Testsök
         if: github.event.inputs.probe != ''
         env:
-          TRADERA_APP_ID: ${{ secrets.TRADERA_APP_ID }}
-          TRADERA_APP_KEY: ${{ secrets.TRADERA_APP_KEY }}
           PROBE: ${{ github.event.inputs.probe }}
         run: .venv/bin/python -m fyndvakt.probe "$PROBE" --model
 
@@ -64,8 +62,6 @@ jobs:
         if: github.event.inputs.probe == ''
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          TRADERA_APP_ID: ${{ secrets.TRADERA_APP_ID }}
-          TRADERA_APP_KEY: ${{ secrets.TRADERA_APP_KEY }}
           APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: .venv/bin/python -m fyndvakt.run
 
