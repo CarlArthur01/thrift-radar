@@ -1,0 +1,80 @@
+name: Sök efter plagg
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "Testsök (bara kolla att sajterna svarar), t.ex. 'ulltröja'"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths: ["docs/refs/**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fyndvakt
+  cancel-in-progress: false
+
+jobs:
+  sok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache Python-paket
+        id: venv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-${{ hashFiles('requirements.txt') }}-v1
+
+      - name: Installera
+        if: steps.venv.outputs.cache-hit != 'true'
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet --upgrade pip
+          .venv/bin/pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          .venv/bin/pip install --quiet -r requirements.txt
+
+      - name: Cache bildmodell
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/fyndvakt-models
+          key: models-v1
+
+      - name: Testsök
+        if: github.event.inputs.probe != ''
+        env:
+          TRADERA_APP_ID: ${{ secrets.TRADERA_APP_ID }}
+          TRADERA_APP_KEY: ${{ secrets.TRADERA_APP_KEY }}
+          PROBE: ${{ github.event.inputs.probe }}
+        run: .venv/bin/python -m fyndvakt.probe "$PROBE"
+
+      - name: Sök
+        if: github.event.inputs.probe == ''
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TRADERA_APP_ID: ${{ secrets.TRADERA_APP_ID }}
+          TRADERA_APP_KEY: ${{ secrets.TRADERA_APP_KEY }}
+          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: .venv/bin/python -m fyndvakt.run
+
+      - name: Spara resultat
+        if: github.event.inputs.probe == ''
+        run: |
+          git config user.name "fyndvakt"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data docs/matches.json docs/refs.json docs/status.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "Sökrunda $(date -u +%H:%M)"
+          for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done

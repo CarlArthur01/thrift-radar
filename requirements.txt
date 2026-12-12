@@ -1,0 +1,7 @@
+requests>=2.32
+curl_cffi>=0.7
+numpy>=1.26
+pillow>=10
+open_clip_torch>=2.26
+timm>=1.0
+fastembed>=0.4

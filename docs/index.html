@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fyndvakt</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg:#f6f4f0; --card:#fff; --ink:#1d1d1b; --mute:#6b6a66; --line:#e3e0da; --acc:#2f5d50; --warn:#a4442b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151514; --card:#1f1f1d; --ink:#eceae5; --mute:#9b9891; --line:#33322f; --acc:#7fb8a4; --warn:#e48a6f; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); padding:10px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0 8px 0 0; letter-spacing:.2px; }
+  nav button { background:none; border:0; padding:6px 10px; border-radius:8px; color:var(--mute); font:inherit; cursor:pointer; }
+  nav button.on { background:var(--card); color:var(--ink); box-shadow:0 0 0 1px var(--line); }
+  #status { margin-left:auto; color:var(--mute); font-size:13px; }
+  main { padding:16px; max-width:1200px; margin:0 auto; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+  select, input, textarea { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:7px 9px; }
+  label.chk { display:inline-flex; gap:6px; align-items:center; color:var(--mute); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; text-decoration:none; color:inherit; position:relative; }
+  .card img { width:100%; aspect-ratio:3/4; object-fit:cover; background:var(--line); display:block; }
+  .card .b { padding:8px 10px 10px; display:flex; flex-direction:column; gap:2px; }
+  .card .t { font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .card .p { font-weight:650; }
+  .card .m { color:var(--mute); font-size:12px; }
+  .pill { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.62); color:#fff; font-size:11.5px; padding:2px 7px; border-radius:20px; }
+  .new { position:absolute; top:8px; right:8px; width:10px; height:10px; border-radius:50%; background:var(--acc); }
+  .card.seen { opacity:.62; }
+  .empty { color:var(--mute); padding:40px 0; text-align:center; }
+  form { display:grid; gap:12px; max-width:620px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  form .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  form label { display:grid; gap:4px; font-size:13px; color:var(--mute); }
+  .btn { background:var(--acc); color:#fff; border:0; border-radius:9px; padding:10px 14px; font:inherit; font-weight:600; cursor:pointer; }
+  .btn.sec { background:none; color:var(--ink); border:1px solid var(--line); }
+  .btn.warn { background:none; color:var(--warn); border:1px solid var(--line); }
+  .previews { display:flex; gap:8px; flex-wrap:wrap; }
+  .previews img { width:72px; height:96px; object-fit:cover; border-radius:8px; }
+  .refs { display:grid; gap:12px; }
+  .ref { display:flex; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px; align-items:flex-start; }
+  .ref img { width:76px; height:100px; object-fit:cover; border-radius:8px; }
+  .ref .info { flex:1; font-size:13.5px; }
+  .ref .info b { font-size:15px; }
+  .ref .act { display:flex; flex-direction:column; gap:6px; }
+  .msg { font-size:13.5px; }
+  .hint { color:var(--mute); font-size:13px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 14px; max-width:620px; margin-top:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fyndvakt</h1>
+  <nav>
+    <button data-tab="matches" class="on">Träffar</button>
+    <button data-tab="refs">Bevakningar</button>
+    <button data-tab="add">+ Ny</button>
+  </nav>
+  <div id="status"></div>
+</header>
+<main>
+  <section id="tab-matches">
+    <div class="bar">
+      <select id="f-ref"><option value="">Alla bevakningar</option></select>
+      <select id="f-src"><option value="">Alla sajter</option><option>vinted</option><option>sellpy</option><option>tradera</option></select>
+      <select id="f-sort"><option value="new">Nyast först</option><option value="score">Mest lik</option><option value="price">Billigast</option></select>
+      <label class="chk"><input type="checkbox" id="f-hide"> Dölj sedda</label>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="tab-refs" hidden>
+    <div class="refs" id="refs"></div>
+  </section>
+
+  <section id="tab-add" hidden>
+    <form id="addform">
+      <label>Bilder på plagget (en eller flera)
+        <input type="file" id="a-files" accept="image/*" multiple required>
+      </label>
+      <div class="previews" id="a-prev"></div>
+      <label>Namn
+        <input id="a-name" placeholder="t.ex. Brun mockajacka" required>
+      </label>
+      <label>Sökord (kommaseparerat, varje del blir en egen sökning)
+        <input id="a-kw" placeholder="mockajacka, suede jacket, läderjacka brun" required>
+      </label>
+      <div class="row">
+        <label>Lägsta pris (kr)<input id="a-min" type="number" min="0" inputmode="numeric"></label>
+        <label>Högsta pris (kr)<input id="a-max" type="number" min="0" inputmode="numeric"></label>
+      </div>
+      <div class="row">
+        <label>Storlek (t.ex. M, L, 50)<input id="a-size" placeholder="M, L"></label>
+        <label>Färg<input id="a-color" placeholder="brun, cognac"></label>
+      </div>
+      <label>Märken du gillar (ger högre ranking)<input id="a-brands" placeholder="Our Legacy, Acne, Filippa K"></label>
+      <label>Uteslut ord<input id="a-excl" placeholder="barn, fake, polyester"></label>
+      <label>Kommentar / vad du letar efter
+        <textarea id="a-comment" rows="3" placeholder="Gärna vintage, kraftig mocka, rak passform"></textarea>
+      </label>
+      <label>Sajter
+        <span>
+          <label class="chk"><input type="checkbox" name="src" value="vinted" checked> Vinted</label>
+          <label class="chk"><input type="checkbox" name="src" value="sellpy" checked> Sellpy</label>
+          <label class="chk"><input type="checkbox" name="src" value="tradera" checked> Tradera</label>
+        </span>
+      </label>
+      <label>Hur lik måste den vara? <span id="a-thr-l">Auto</span>
+        <input id="a-thr" type="range" min="0" max="20" value="0">
+      </label>
+      <button class="btn" type="submit">Spara bevakning</button>
+      <div class="msg" id="a-msg"></div>
+    </form>
+    <details id="setup">
+      <summary>Inställningar (GitHub-nyckel)</summary>
+      <p class="hint">För att kunna spara bevakningar härifrån behövs en personlig GitHub-nyckel med skrivrätt till bara det här repot. Den sparas endast i den här webbläsaren.</p>
+      <div class="bar">
+        <input id="tok" type="password" placeholder="github_pat_..." style="flex:1;min-width:220px">
+        <button class="btn sec" id="tok-save" type="button">Spara</button>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+const OWNER = location.hostname.split('.')[0] || 'CarlArthur01';
+const REPO = location.pathname.split('/').filter(Boolean)[0] || 'fyndvakt';
+const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let MATCHES = [], REFS = [];
+const seenSet = new Set(JSON.parse(localStorage.getItem('fv-seen') || '[]'));
+const lastVisit = localStorage.getItem('fv-last') || '';
+localStorage.setItem('fv-last', new Date().toISOString());
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== 'tab-' + b.dataset.tab);
+});
+
+async function getJSON(p) {
+  const r = await fetch(p + '?t=' + Date.now());
+  return r.ok ? r.json() : null;
+}
+
+function ago(iso) {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 60) return `${m} min sedan`;
+  if (m < 1440) return `${Math.round(m/60)} h sedan`;
+  return `${Math.round(m/1440)} d sedan`;
+}
+
+async function load() {
+  const [m, r, st] = await Promise.all([getJSON('matches.json'), getJSON('refs.json'), getJSON('status.json')]);
+  MATCHES = m || []; REFS = r || [];
+  if (st) {
+    const bad = Object.entries(st.sources || {}).filter(([, v]) => !v.ok).map(([k]) => k);
+    $('#status').textContent = `Senaste sökning ${ago(st.last_run)}` + (bad.length ? ` · problem: ${bad.join(', ')}` : '');
+  }
+  const sel = $('#f-ref');
+  sel.innerHTML = '<option value="">Alla bevakningar</option>' + REFS.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+  renderMatches(); renderRefs();
+}
+
+function renderMatches() {
+  const ref = $('#f-ref').value, src = $('#f-src').value, sort = $('#f-sort').value, hide = $('#f-hide').checked;
+  let list = MATCHES.filter(m => (!ref || m.ref_id === ref) && (!src || m.source === src) && (!hide || !seenSet.has(m.key)));
+  if (sort === 'score') list.sort((a, b) => b.score - a.score);
+  if (sort === 'price') list.sort((a, b) => (a.price ?? 1e9) - (b.price ?? 1e9));
+  const g = $('#grid');
+  if (!list.length) {
+    g.innerHTML = `<div class="empty">${REFS.length ? 'Inga träffar än. Sökningen körs var 15:e minut.' : 'Lägg till din första bevakning under "+ Ny".'}</div>`;
+    return;
+  }
+  g.innerHTML = list.slice(0, 400).map(m => `
+    <a class="card ${seenSet.has(m.key) ? 'seen' : ''}" href="${esc(m.url)}" target="_blank" rel="noopener" data-key="${esc(m.key)}">
+      <img loading="lazy" src="${esc(m.image_url)}" alt="">
+      <span class="pill">${Math.round(m.similarity * 100)}% · ${esc(m.source)}</span>
+      ${m.found_at > lastVisit && !seenSet.has(m.key) ? '<span class="new" title="Ny sedan sist"></span>' : ''}
+      <div class="b">
+        <span class="t" title="${esc(m.title)}">${esc(m.title)}</span>
+        <span class="p">${m.price != null ? Math.round(m.price) + ' kr' : '–'}</span>
+        <span class="m">${esc([m.brand, m.size].filter(Boolean).join(' · '))}</span>
+        <span class="m">${esc(m.ref_name)} · ${ago(m.found_at)}${m.why && m.why.length ? ' · ' + esc(m.why.join(', ')) : ''}</span>
+      </div>
+    </a>`).join('');
+  g.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => {
+    seenSet.add(c.dataset.key); localStorage.setItem('fv-seen', JSON.stringify([...seenSet].slice(-5000)));
+    c.classList.add('seen');
+  }));
+}
+['#f-ref', '#f-src', '#f-sort', '#f-hide'].forEach(s => $(s).onchange = renderMatches);
+
+function renderRefs() {
+  const el = $('#refs');
+  if (!REFS.length) { el.innerHTML = '<div class="empty">Inga bevakningar än.</div>'; return; }
+  el.innerHTML = REFS.map(r => {
+    const n = MATCHES.filter(m => m.ref_id === r.id).length;
+    const price = [r.min_price, r.max_price].some(v => v != null) ? `${r.min_price ?? 0}–${r.max_price ?? '∞'} kr` : '';
+    return `<div class="ref">
+      <img src="${esc(r.images[0])}" alt="">
+      <div class="info"><b>${esc(r.name)}</b><br>
+        <span class="hint">Sök: ${esc(r.keywords.join(', '))}</span><br>
+        <span class="hint">${esc([price, r.sizes.join('/'), r.colors.join('/'), r.sources.join(', ')].filter(Boolean).join(' · '))}</span><br>
+        ${r.comment ? `<span class="hint">${esc(r.comment)}</span><br>` : ''}
+        <span>${n} träffar</span>
+      </div>
+      <div class="act">
+        <button class="btn sec" data-show="${esc(r.id)}">Visa</button>
+        <button class="btn warn" data-del="${esc(r.id)}">Ta bort</button>
+      </div></div>`;
+  }).join('');
+  el.querySelectorAll('[data-show]').forEach(b => b.onclick = () => {
+    $('#f-ref').value = b.dataset.show; renderMatches(); document.querySelector('[data-tab=matches]').click();
+  });
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => deleteRef(b.dataset.del, b));
+}
+
+// ---------- GitHub-skrivning ----------
+const token = () => localStorage.getItem('fv-token') || '';
+$('#tok').value = token();
+$('#tok-save').onclick = () => { localStorage.setItem('fv-token', $('#tok').value.trim()); $('#tok-save').textContent = 'Sparad ✓'; };
+if (!token()) $('#setup').open = true;
+
+async function gh(path, opts = {}) {
+  const r = await fetch(API + path, { ...opts, headers: { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', ...(opts.body ? {'Content-Type': 'application/json'} : {}) } });
+  if (!r.ok) throw new Error(`GitHub svarade ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  return r.status === 204 ? null : r.json();
+}
+
+async function commitFiles(files, message, deletePrefix) {
+  const ref = await gh('/git/ref/heads/main');
+  const base = await gh(`/git/commits/${ref.object.sha}`);
+  let tree;
+  if (deletePrefix) {
+    const full = await gh(`/git/trees/${base.tree.sha}?recursive=1`);
+    tree = full.tree.filter(t => t.type === 'blob' && t.path.startsWith(deletePrefix)).map(t => ({ path: t.path, mode: '100644', type: 'blob', sha: null }));
+  } else {
+    tree = [];
+    for (const f of files) {
+      const blob = await gh('/git/blobs', { method: 'POST', body: JSON.stringify({ content: f.content, encoding: f.encoding }) });
+      tree.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+    }
+  }
+  const nt = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: base.tree.sha, tree }) });
+  const c = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message, tree: nt.sha, parents: [ref.object.sha] }) });
+  await gh('/git/refs/heads/main', { method: 'PATCH', body: JSON.stringify({ sha: c.sha }) });
+}
+
+function resizeToJpeg(file, max = 1024) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', 0.88).split(',')[1]);
+    };
+    img.onerror = rej;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+const list = s => s.split(',').map(x => x.trim()).filter(Boolean);
+const slug = s => (s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'plagg') + '-' + Date.now().toString(36).slice(-4);
+
+$('#a-files').onchange = e => {
+  $('#a-prev').innerHTML = [...e.target.files].map(f => `<img src="${URL.createObjectURL(f)}">`).join('');
+};
+$('#a-thr').oninput = e => {
+  const v = +e.target.value;
+  $('#a-thr-l').textContent = v === 0 ? 'Auto' : `${70 + v}% (${v < 8 ? 'bred' : v < 14 ? 'mellan' : 'strikt'})`;
+};
+
+$('#addform').onsubmit = async e => {
+  e.preventDefault();
+  const msg = $('#a-msg');
+  if (!token()) { msg.textContent = 'Lägg först in din GitHub-nyckel under Inställningar nedan.'; $('#setup').open = true; return; }
+  msg.textContent = 'Sparar…';
+  try {
+    const id = slug($('#a-name').value);
+    const thr = +$('#a-thr').value;
+    const cfg = {
+      name: $('#a-name').value.trim(),
+      keywords: list($('#a-kw').value),
+      min_price: $('#a-min').value ? +$('#a-min').value : null,
+      max_price: $('#a-max').value ? +$('#a-max').value : null,
+      sizes: list($('#a-size').value), colors: list($('#a-color').value),
+      brands: list($('#a-brands').value), exclude: list($('#a-excl').value),
+      comment: $('#a-comment').value.trim(),
+      sources: [...document.querySelectorAll('input[name=src]:checked')].map(x => x.value),
+      threshold: thr ? (70 + thr) / 100 : null,
+      active: true,
+    };
+    const files = [{ path: `docs/refs/${id}/ref.json`, content: JSON.stringify(cfg, null, 2), encoding: 'utf-8' }];
+    let i = 1;
+    for (const f of $('#a-files').files) files.push({ path: `docs/refs/${id}/bild${i++}.jpg`, content: await resizeToJpeg(f), encoding: 'base64' });
+    await commitFiles(files, `Ny bevakning: ${cfg.name}`);
+    msg.textContent = '✓ Sparad! Första sökningen startar om någon minut. Du får en notis när den är klar.';
+    e.target.reset(); $('#a-prev').innerHTML = ''; $('#a-thr-l').textContent = 'Auto';
+  } catch (err) { msg.textContent = 'Fel: ' + err.message; }
+};
+
+async function deleteRef(id, btn) {
+  if (!token()) { document.querySelector('[data-tab=add]').click(); $('#setup').open = true; return; }
+  if (btn.dataset.confirm !== '1') { btn.dataset.confirm = '1'; btn.textContent = 'Säker?'; return; }
+  btn.textContent = 'Tar bort…';
+  try { await commitFiles([], `Ta bort bevakning ${id}`, `docs/refs/${id}/`); btn.textContent = 'Borttagen'; }
+  catch (err) { btn.textContent = 'Fel'; alert(err.message); }
+}
+
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>
