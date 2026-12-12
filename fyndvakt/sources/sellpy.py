@@ -51,9 +51,9 @@ class SellpySource:
     def search(self, ref: Reference, query: str) -> list[Item]:
         numeric = []
         if ref.min_price is not None:
-            numeric.append(f"price_SE.amount >= {int(ref.min_price)}")
+            numeric.append(f"price_SE.amount >= {int(ref.min_price * 100)}")
         if ref.max_price is not None:
-            numeric.append(f"price_SE.amount <= {int(ref.max_price)}")
+            numeric.append(f"price_SE.amount <= {int(ref.max_price * 100)}")
         # Bara plagg som lagts ut senaste dagarna, så att nya annonser inte drunknar.
         since = int(time.time()) - RECENT_DAYS * 86400
         hits = self._query(query, numeric + [f"saleStartedAt > {since}"], 100)
@@ -121,7 +121,7 @@ class SellpySource:
                 source="sellpy",
                 id=item_id,
                 title=str(title),
-                price=float(price) if price is not None else None,
+                price=float(price) / 100 if price is not None else None,  # öre -> kr
                 currency="SEK",
                 url=f"https://www.sellpy.se/item/{item_id}",
                 image_url=img,

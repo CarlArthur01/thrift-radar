@@ -64,6 +64,7 @@ class Embedder:
 
 
 _http = requests.Session()
+_http.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=16))
 _http.headers["User-Agent"] = "Mozilla/5.0 (fyndvakt; personligt bevakningsverktyg)"
 
 

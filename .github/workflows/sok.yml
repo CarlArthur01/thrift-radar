@@ -36,21 +36,21 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .venv
-          key: venv-${{ runner.os }}-${{ hashFiles('requirements.txt') }}-v1
+          key: venv-${{ runner.os }}-${{ hashFiles('requirements.txt') }}-v2
 
       - name: Installera
         if: steps.venv.outputs.cache-hit != 'true'
         run: |
           python -m venv .venv
           .venv/bin/pip install --quiet --upgrade pip
-          .venv/bin/pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          .venv/bin/pip install --quiet torch torchvision --index-url https://download.pytorch.org/whl/cpu
           .venv/bin/pip install --quiet -r requirements.txt
 
       - name: Cache bildmodell
         uses: actions/cache@v4
         with:
           path: ~/.cache/fyndvakt-models
-          key: models-v1
+          key: models-v2
 
       - name: Testsök
         if: github.event.inputs.probe != ''
