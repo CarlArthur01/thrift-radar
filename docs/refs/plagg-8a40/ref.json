@@ -1,0 +1,20 @@
+{
+  "name": "",
+  "keywords": [],
+  "min_price": 0,
+  "max_price": 900,
+  "sizes": [
+    "M",
+    "L"
+  ],
+  "colors": [],
+  "brands": [],
+  "exclude": [],
+  "comment": "Vintage, ive leuge stil, v ringad, gärna ull men annat går bra",
+  "sources": [
+    "vinted",
+    "sellpy"
+  ],
+  "threshold": null,
+  "active": true
+}
