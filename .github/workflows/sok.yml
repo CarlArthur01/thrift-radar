@@ -58,7 +58,7 @@ jobs:
           TRADERA_APP_ID: ${{ secrets.TRADERA_APP_ID }}
           TRADERA_APP_KEY: ${{ secrets.TRADERA_APP_KEY }}
           PROBE: ${{ github.event.inputs.probe }}
-        run: .venv/bin/python -m fyndvakt.probe "$PROBE"
+        run: .venv/bin/python -m fyndvakt.probe "$PROBE" --model
 
       - name: Sök
         if: github.event.inputs.probe == ''

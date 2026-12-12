@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 
 import requests
 
@@ -18,6 +19,7 @@ log = logging.getLogger(__name__)
 APP_ID = os.environ.get("SELLPY_ALGOLIA_APP", "M6WNFR0LVI")
 API_KEY = os.environ.get("SELLPY_ALGOLIA_KEY", "313e09c3b00b6e2da5dbe382cd1c8f4b")
 INDEX = os.environ.get("SELLPY_INDEX", "prod_marketItem_se_relevance")
+RECENT_DAYS = int(os.environ.get("SELLPY_RECENT_DAYS", "7"))
 URL = f"https://{APP_ID}-dsn.algolia.net/1/indexes/*/queries"
 
 
@@ -52,12 +54,25 @@ class SellpySource:
             numeric.append(f"price_SE.amount >= {int(ref.min_price)}")
         if ref.max_price is not None:
             numeric.append(f"price_SE.amount <= {int(ref.max_price)}")
+        # Bara plagg som lagts ut senaste dagarna, så att nya annonser inte drunknar.
+        since = int(time.time()) - RECENT_DAYS * 86400
+        hits = self._query(query, numeric + [f"saleStartedAt > {since}"], 100)
+        if hits is None:
+            hits = self._query(query, numeric, 60) or []
+        if hits and not self._logged_sample:
+            log.info("sellpy exempelfält: %s", sorted(hits[0].keys()))
+            log.info("sellpy exempel: %s", json.dumps(hits[0], ensure_ascii=False)[:1500])
+            self._logged_sample = True
+        out = [self._parse(h) for h in hits]
+        return [i for i in out if i]
+
+    def _query(self, query: str, numeric: list[str], n: int):
         body = {
             "requests": [
                 {
                     "indexName": INDEX,
                     "query": query,
-                    "hitsPerPage": 60,
+                    "hitsPerPage": n,
                     "page": 0,
                     "filters": "price_SE.amount > 0",
                     "numericFilters": numeric,
@@ -68,18 +83,14 @@ class SellpySource:
         r = self.s.post(URL, data=json.dumps(body), timeout=30)
         if r.status_code != 200:
             log.warning("sellpy: HTTP %s: %s", r.status_code, r.text[:200])
-            return []
-        hits = r.json()["results"][0].get("hits", [])
-        if hits and not self._logged_sample:
-            log.info("sellpy exempelfält: %s", sorted(hits[0].keys()))
-            log.info("sellpy exempel: %s", json.dumps(hits[0], ensure_ascii=False)[:1500])
-            self._logged_sample = True
-        out = [self._parse(h) for h in hits]
-        return [i for i in out if i]
+            return None
+        return r.json()["results"][0].get("hits", [])
 
     @staticmethod
     def _parse(h: dict) -> Item | None:
         try:
+            if h.get("isReserved") or h.get("isForSale") is False:
+                return None
             md = h.get("metadata") or {}
             price_obj = h.get("price_SE") or {}
             price = price_obj.get("amount") if isinstance(price_obj, dict) else price_obj
@@ -92,12 +103,15 @@ class SellpySource:
             item_id = str(_first(h.get("objectID"), h.get("id")))
             brand = _first(md.get("brand"), h.get("brand")) or ""
             typ = _first(md.get("type"), h.get("type")) or ""
-            title = _first(h.get("title"), h.get("name"), " ".join(x for x in [brand, typ] if x)) or "Sellpy-plagg"
+            model = md.get("model") or ""
+            title = " ".join(x for x in [brand, model or typ] if x) or "Sellpy-plagg"
             sizes = _first(h.get("sizes"), md.get("size")) or ""
             if isinstance(sizes, list):
                 sizes = ", ".join(map(str, sizes))
+            # "WMN-INT-M" -> "M"
+            sizes = ", ".join(x.split("-")[-1] for x in str(sizes).split(", ") if x)
             extra_parts = []
-            for k in ("color", "material", "condition", "fabric", "pattern"):
+            for k in ("type", "color", "material", "condition", "fabric", "pattern", "details"):
                 v = md.get(k)
                 if isinstance(v, list):
                     v = ", ".join(map(str, v))

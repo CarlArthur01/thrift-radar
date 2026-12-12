@@ -93,7 +93,7 @@ def ref_vectors(ref: Reference, emb: Embedder, cache: dict) -> np.ndarray:
 
 
 def words(s: str) -> set[str]:
-    return set(re.findall(r"[\wåäöéü/\-]+", s.lower()))
+    return set(re.findall(r"[0-9a-zåäöéü]+", s.lower()))
 
 
 def passes_filters(ref: Reference, item: Item) -> bool:

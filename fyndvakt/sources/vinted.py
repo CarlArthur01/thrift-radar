@@ -7,7 +7,9 @@ och de andra källorna fortsätter som vanligt.
 """
 from __future__ import annotations
 
+import html
 import logging
+import re
 import os
 import time
 
@@ -18,6 +20,52 @@ from ..models import Item, Reference
 log = logging.getLogger(__name__)
 
 BASE = os.environ.get("VINTED_BASE", "https://www.vinted.se")
+API_BASES = [BASE, BASE.replace("://www.", "://core.")]
+
+_IMG = re.compile(r'<img\b[^>]*>')
+_ATTR = re.compile(r'(\w[\w-]*)="([^"]*)"')
+_HREF = re.compile(r'href="(/items/(\d+)[^"?]*)')
+_PRICE = re.compile(r'(\d[\d\s]*(?:[.,]\d+)?)\s*kr')
+
+
+def parse_catalog_html(page: str) -> list[Item]:
+    """Annonskorten har en img med alt-text som
+    'Titel, varumärke: X, skick: Y, storlek: M, 255.43 kr, 275.70 kr'."""
+    links = {m.group(2): m.group(1) for m in _HREF.finditer(page)}
+    out, seen = [], set()
+    for m in _IMG.finditer(page):
+        tag = m.group(0)
+        attrs = dict(_ATTR.findall(tag))
+        tid = attrs.get("data-testid", "")
+        mm = re.match(r"product-item-id-(\d+)--image--img", tid)
+        if not mm or mm.group(1) in seen:
+            continue
+        item_id = mm.group(1)
+        seen.add(item_id)
+        alt = html.unescape(attrs.get("alt", ""))
+        parts = [p.strip() for p in alt.split(",")]
+        fields, title_parts = {}, []
+        for p in parts:
+            k, _, v = p.partition(":")
+            if v and k.strip().lower() in ("varumärke", "skick", "storlek", "brand", "condition", "size"):
+                fields[k.strip().lower()] = v.strip()
+            elif not fields and not _PRICE.fullmatch(p):
+                title_parts.append(p)
+        prices = [float(x.replace(" ", "").replace("\u00a0", "").replace(",", ".")) for x in _PRICE.findall(alt)]
+        href = links.get(item_id, f"/items/{item_id}")
+        out.append(Item(
+            source="vinted",
+            id=item_id,
+            title=", ".join(title_parts) or "Vinted-annons",
+            price=prices[0] if prices else None,
+            currency="SEK",
+            url=BASE + href,
+            image_url=html.unescape(attrs.get("src", "")) or None,
+            brand=fields.get("varumärke", fields.get("brand", "")),
+            size=fields.get("storlek", fields.get("size", "")),
+            extra=fields.get("skick", fields.get("condition", "")),
+        ))
+    return out
 
 
 class VintedSource:
@@ -44,41 +92,35 @@ class VintedSource:
         self._warmup()
         if self.blocked:
             return []
-        params = {
-            "search_text": query,
-            "order": "newest_first",
-            "per_page": 96,
-            "page": 1,
-            "currency": "SEK",
-        }
+        params = {"search_text": query, "order": "newest_first", "per_page": 96, "page": 1}
         if ref.min_price is not None:
             params["price_from"] = int(ref.min_price)
         if ref.max_price is not None:
             params["price_to"] = int(ref.max_price)
-        for attempt in range(2):
+        # 1) JSON-API:t (har flyttat runt; prova kända adresser)
+        for base in API_BASES:
             r = self.s.get(
-                BASE + "/api/v2/catalog/items",
+                base + "/api/v2/catalog/items",
                 params=params,
                 headers={"Accept": "application/json, text/plain, */*", "Referer": BASE + "/catalog"},
                 timeout=30,
             )
-            if r.status_code == 401 and attempt == 0:
-                # Kakan har gått ut; hämta en ny.
-                self._ready = False
-                self._warmup()
-                continue
-            break
+            if r.status_code == 200 and "json" in r.headers.get("content-type", ""):
+                items = [self._parse(it) for it in r.json().get("items", [])]
+                time.sleep(1.0)
+                return [i for i in items if i]
+            log.info("vinted api %s: HTTP %s", base, r.status_code)
+        # 2) Reserv: läs annonserna direkt ur söksidans HTML
+        r = self.s.get(BASE + "/catalog", params=params, timeout=30)
         if r.status_code != 200:
             log.warning("vinted: HTTP %s för '%s' (troligen blockerad)", r.status_code, query)
             if r.status_code in (403, 429):
                 self.blocked = True
             return []
-        data = r.json()
-        items = []
-        for it in data.get("items", []):
-            items.append(self._parse(it))
-        time.sleep(1.0)
-        return [i for i in items if i]
+        items = parse_catalog_html(r.text)
+        log.info("vinted html: %d annonser för '%s'", len(items), query)
+        time.sleep(1.5)
+        return items
 
     @staticmethod
     def _parse(it: dict) -> Item | None:
