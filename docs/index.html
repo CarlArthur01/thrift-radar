@@ -88,11 +88,9 @@
         <input type="file" id="a-files" accept="image/*" multiple required>
       </label>
       <div class="previews" id="a-prev"></div>
-      <label>Namn
-        <input id="a-name" placeholder="t.ex. Brun mockajacka" required>
-      </label>
-      <label>Sökord (kommaseparerat, varje del blir en egen sökning)
-        <input id="a-kw" placeholder="mockajacka, suede jacket, läderjacka brun" required>
+      <p class="hint">Appen läser av bilden själv och tar fram sökord (typ av plagg, färg, material). Fyll bara i det du vill styra, allt nedan är valfritt.</p>
+      <label>Pris, storlek eller annat du vill säga (valfritt)
+        <textarea id="a-comment" rows="2" placeholder="t.ex. gärna vintage, kraftig mocka, rak passform"></textarea>
       </label>
       <div class="row">
         <label>Lägsta pris (kr)<input id="a-min" type="number" min="0" inputmode="numeric"></label>
@@ -103,10 +101,13 @@
         <label>Färg<input id="a-color" placeholder="brun, cognac"></label>
       </div>
       <label>Märken du gillar (ger högre ranking)<input id="a-brands" placeholder="Our Legacy, Acne, Filippa K"></label>
-      <label>Uteslut ord<input id="a-excl" placeholder="barn, fake, polyester"></label>
-      <label>Kommentar / vad du letar efter
-        <textarea id="a-comment" rows="3" placeholder="Gärna vintage, kraftig mocka, rak passform"></textarea>
-      </label>
+      <details><summary class="hint">Mer (egna sökord, namn, uteslut ord)</summary>
+        <div style="display:grid;gap:12px;margin-top:10px">
+          <label>Egna sökord (ersätter de automatiska)<input id="a-kw" placeholder="lämna tomt = automatiskt"></label>
+          <label>Namn<input id="a-name" placeholder="lämna tomt = automatiskt"></label>
+          <label>Uteslut ord<input id="a-excl" placeholder="barn, fake, polyester"></label>
+        </div>
+      </details>
       <label>Sajter
         <span>
           <label class="chk"><input type="checkbox" name="src" value="vinted" checked> Vinted</label>
@@ -209,7 +210,7 @@ function renderRefs() {
     return `<div class="ref">
       <img src="${esc(r.images[0])}" alt="">
       <div class="info"><b>${esc(r.name)}</b><br>
-        <span class="hint">Sök: ${esc(r.keywords.join(', '))}</span><br>
+        <span class="hint">Sök: ${r.keywords.length ? esc(r.keywords.join(', ')) : 'läser av bilden vid nästa körning…'}${r.auto && r.auto.material ? ' · material: ' + esc(r.auto.material) : ''}</span><br>
         <span class="hint">${esc([price, r.sizes.join('/'), r.colors.join('/'), r.sources.join(', ')].filter(Boolean).join(' · '))}</span><br>
         ${r.comment ? `<span class="hint">${esc(r.comment)}</span><br>` : ''}
         <span>${n} träffar</span>
@@ -306,7 +307,7 @@ $('#addform').onsubmit = async e => {
     let i = 1;
     for (const f of $('#a-files').files) files.push({ path: `docs/refs/${id}/bild${i++}.jpg`, content: await resizeToJpeg(f), encoding: 'base64' });
     await commitFiles(files, `Ny bevakning: ${cfg.name}`);
-    msg.textContent = '✓ Sparad! Första sökningen startar om någon minut. Du får en notis när den är klar.';
+    msg.textContent = '✓ Sparad! Appen läser av bilden och söker om några minuter. Du får en notis när det är klart.';
     e.target.reset(); $('#a-prev').innerHTML = ''; $('#a-thr-l').textContent = 'Auto';
   } catch (err) { msg.textContent = 'Fel: ' + err.message; }
 };

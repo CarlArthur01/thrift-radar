@@ -34,6 +34,7 @@ class Embedder:
                 torch.set_num_threads(os.cpu_count() or 2)
                 model, _, preprocess = open_clip.create_model_and_transforms(PRIMARY, cache_dir=CACHE)
                 model.eval()
+                self._tok = open_clip.get_tokenizer(PRIMARY, cache_dir=CACHE)
                 self._oc = (model, preprocess, torch)
                 self.name = "marqo-fashionSigLIP"
             except Exception as e:  # noqa: BLE001
@@ -44,6 +45,20 @@ class Embedder:
             self._fe = ImageEmbedding(FALLBACK, cache_dir=CACHE)
             self.name = "clip-vit-b-32"
         log.info("bildmodell: %s", self.name)
+
+    def embed_texts(self, texts: list[str]) -> np.ndarray:
+        if self._oc:
+            model, _, torch = self._oc
+            with torch.no_grad():
+                out = model.encode_text(self._tok(texts), normalize=True).cpu().numpy()
+        else:
+            from fastembed import TextEmbedding
+
+            if not hasattr(self, "_fe_text"):
+                self._fe_text = TextEmbedding("Qdrant/clip-ViT-B-32-text", cache_dir=CACHE)
+            out = np.array(list(self._fe_text.embed(texts)), dtype=np.float32)
+        out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-9
+        return out.astype(np.float32)
 
     def embed_images(self, images: list[Image.Image]) -> np.ndarray:
         if not images:

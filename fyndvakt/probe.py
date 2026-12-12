@@ -28,6 +28,12 @@ def main() -> None:
             ims = [im for im in fetch_images([i.image_url for i in items[:20]]) if im]
             v = emb.embed_images(ims)
             sims = v @ v[0]
+            from .autotag import guess
+            for it, im in list(zip(items, fetch_images([i.image_url for i in items[:6]])))[:6]:
+                if im is None:
+                    continue
+                g = guess(emb.embed_images([im]), emb.embed_texts)
+                print(f"[auto] {it.title[:40]!r} ({it.extra[:40]}) -> {g['queries']} | mat={g['material']} mönster={g['pattern']}")
             print(f"[modell] {emb.name}: {len(ims)} bilder på {time.time()-t:.1f}s, likhet mot första: {[round(float(x),3) for x in sims[:10]]}")
 
 

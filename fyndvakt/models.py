@@ -49,6 +49,7 @@ class Reference:
     sources: list[str] = field(default_factory=lambda: ["vinted", "sellpy"])
     threshold: float | None = None
     active: bool = True
+    auto: dict = field(default_factory=dict)
 
     @property
     def images(self) -> list[Path]:
@@ -72,12 +73,12 @@ class Reference:
             return float(v)
 
         keywords = as_list(cfg.get("keywords"))
-        name = cfg.get("name") or (keywords[0] if keywords else folder.name)
+        name = (cfg.get("name") or "").strip()
         return cls(
             id=folder.name,
             folder=folder,
             name=name,
-            keywords=keywords or [name],
+            keywords=keywords,
             min_price=as_num(cfg.get("min_price")),
             max_price=as_num(cfg.get("max_price")),
             sizes=[s.lower() for s in as_list(cfg.get("sizes"))],

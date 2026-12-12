@@ -18,6 +18,7 @@ import numpy as np
 
 from . import notify
 from .embed import Embedder, fetch_images, load_local
+from . import autotag
 from .models import Item, Reference
 from .sources import ALL as SOURCES
 
@@ -85,11 +86,41 @@ def ref_vectors(ref: Reference, emb: Embedder, cache: dict) -> np.ndarray:
         sig.update(p.read_bytes())
     key = f"{emb.name}:{sig.hexdigest()}"
     c = cache.get(ref.id)
-    if c and c.get("key") == key:
-        return np.array(c["vectors"], dtype=np.float32)
-    vecs = emb.embed_images([load_local(p) for p in ref.images])
-    cache[ref.id] = {"key": key, "vectors": [[round(float(x), 5) for x in v] for v in vecs]}
+    if c and c.get("key") == key and c.get("auto"):
+        vecs = np.array(c["vectors"], dtype=np.float32)
+    else:
+        vecs = emb.embed_images([load_local(p) for p in ref.images])
+        auto = autotag.guess(vecs, emb.embed_texts)
+        log.info("%s: bilden ser ut som %s", ref.id, auto["candidates"])
+        auto.pop("candidates")
+        c = cache[ref.id] = {"key": key, "vectors": [[round(float(x), 5) for x in v] for v in vecs], "auto": auto}
+    apply_auto(ref, c["auto"])
     return vecs
+
+
+def apply_auto(ref: Reference, auto: dict) -> None:
+    """Fyll i det du inte skrivit själv med det modellen såg på bilden."""
+    ref.auto = auto
+    if not ref.keywords:
+        ref.keywords = list(auto["queries"])
+    if not ref.name:
+        ref.name = auto["name"]
+    if not ref.colors and auto.get("color"):
+        ref.colors = [auto["color"]]
+
+
+def write_refs_index(refs: list[Reference], vcache: dict) -> None:
+    out = []
+    for r in refs:
+        if not r.auto and vcache.get(r.id, {}).get("auto"):
+            apply_auto(r, vcache[r.id]["auto"])
+        out.append({
+            "id": r.id, "name": r.name or "Ny bevakning", "keywords": r.keywords, "min_price": r.min_price,
+            "max_price": r.max_price, "sizes": r.sizes, "colors": r.colors, "brands": r.brands,
+            "comment": r.comment, "images": [f"refs/{r.id}/{p.name}" for p in r.images],
+            "sources": r.sources, "threshold": r.threshold, "auto": r.auto, "active": r.active,
+        })
+    save_json(REFS_INDEX, out)
 
 
 def words(s: str) -> set[str]:
@@ -142,17 +173,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     t0 = time.time()
 
-    refs = [r for r in load_refs() if r.active]
-    save_json(REFS_INDEX, [
-        {
-            "id": r.id, "name": r.name, "keywords": r.keywords, "min_price": r.min_price,
-            "max_price": r.max_price, "sizes": r.sizes, "colors": r.colors, "brands": r.brands,
-            "comment": r.comment, "images": [f"refs/{r.id}/{p.name}" for p in r.images],
-            "sources": r.sources, "threshold": r.threshold,
-        }
-        for r in load_refs()
-    ])
+    all_refs = load_refs()
+    refs = [r for r in all_refs if r.active]
     if not refs:
+        write_refs_index(all_refs, {})
         log.info("inga aktiva referensbilder ännu")
         save_json(STATUS, {"last_run": now_iso(), "note": "inga referensbilder"})
         return
@@ -250,6 +274,8 @@ def main() -> None:
         for name, n in first_run_counts.items():
             notify.send(f"Ny bevakning: {name}", f"Hittade {n} befintliga träffar. Från och med nu får du notis om nya.",
                         click=app_url)
+
+    write_refs_index(all_refs, vcache)
 
     # Städa och spara
     cutoff = time.time() - SEEN_DAYS * 86400
