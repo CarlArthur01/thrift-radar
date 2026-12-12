@@ -41,6 +41,7 @@
   form { display:grid; gap:12px; max-width:620px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
   form .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   form label { display:grid; gap:4px; font-size:13px; color:var(--mute); }
+  .btn:disabled { opacity:.5; }
   .btn { background:var(--acc); color:#fff; border:0; border-radius:9px; padding:10px 14px; font:inherit; font-weight:600; cursor:pointer; }
   .btn.sec { background:none; color:var(--ink); border:1px solid var(--line); }
   .btn.warn { background:none; color:var(--warn); border:1px solid var(--line); }
@@ -83,9 +84,10 @@
   </section>
 
   <section id="tab-add" hidden>
-    <form id="addform">
+    <div class="msg" id="a-warn" style="max-width:620px;margin-bottom:12px"></div>
+    <form id="addform" novalidate>
       <label>Bilder på plagget (en eller flera)
-        <input type="file" id="a-files" accept="image/*" multiple required>
+        <input type="file" id="a-files" accept="image/*" multiple>
       </label>
       <div class="previews" id="a-prev"></div>
       <p class="hint">Appen läser av bilden själv och tar fram sökord (typ av plagg, färg, material). Fyll bara i det du vill styra, allt nedan är valfritt.</p>
@@ -229,8 +231,8 @@ function renderRefs() {
 // ---------- GitHub-skrivning ----------
 const token = () => localStorage.getItem('fv-token') || '';
 $('#tok').value = token();
-$('#tok-save').onclick = () => { localStorage.setItem('fv-token', $('#tok').value.trim()); $('#tok-save').textContent = 'Sparad ✓'; };
-if (!token()) $('#setup').open = true;
+$('#tok-save').onclick = () => { localStorage.setItem('fv-token', $('#tok').value.trim()); $('#tok-save').textContent = 'Sparad ✓'; $('#a-warn').textContent = ''; };
+if (!token()) { $('#setup').open = true; $('#a-warn').innerHTML = '⚠️ För att kunna spara behövs en GitHub-nyckel. Lägg in den under <b>Inställningar</b> längst ner.'; }
 
 async function gh(path, opts = {}) {
   const r = await fetch(API + path, { ...opts, headers: { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', ...(opts.body ? {'Content-Type': 'application/json'} : {}) } });
@@ -285,9 +287,12 @@ $('#a-thr').oninput = e => {
 
 $('#addform').onsubmit = async e => {
   e.preventDefault();
-  const msg = $('#a-msg');
-  if (!token()) { msg.textContent = 'Lägg först in din GitHub-nyckel under Inställningar nedan.'; $('#setup').open = true; return; }
-  msg.textContent = 'Sparar…';
+  const msg = $('#a-msg'), btn = e.target.querySelector('button[type=submit]');
+  const fail = t => { msg.textContent = t; msg.style.color = 'var(--warn)'; msg.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  msg.style.color = '';
+  if (!$('#a-files').files.length) return fail('Välj minst en bild först.');
+  if (!token()) { $('#setup').open = true; return fail('Lägg först in din GitHub-nyckel under "Inställningar" längst ner och tryck Spara.'); }
+  msg.textContent = 'Sparar…'; btn.disabled = true;
   try {
     const id = slug($('#a-name').value);
     const thr = +$('#a-thr').value;
@@ -309,7 +314,9 @@ $('#addform').onsubmit = async e => {
     await commitFiles(files, `Ny bevakning: ${cfg.name}`);
     msg.textContent = '✓ Sparad! Appen läser av bilden och söker om några minuter. Du får en notis när det är klart.';
     e.target.reset(); $('#a-prev').innerHTML = ''; $('#a-thr-l').textContent = 'Auto';
-  } catch (err) { msg.textContent = 'Fel: ' + err.message; }
+  } catch (err) {
+    fail(err.message.includes('401') || err.message.includes('403') ? 'GitHub-nyckeln fungerar inte. Kolla att den har "Contents: Read and write" för thrift-radar.' : 'Fel: ' + err.message);
+  } finally { btn.disabled = false; }
 };
 
 async function deleteRef(id, btn) {
