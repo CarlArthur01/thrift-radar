@@ -129,6 +129,11 @@
         <input id="tok" type="password" placeholder="github_pat_..." style="flex:1;min-width:220px">
         <button class="btn sec" id="tok-save" type="button">Spara</button>
       </div>
+      <div id="pair" hidden>
+        <p class="hint">Koppla mobilen: skanna koden med mobilkameran. Då sparas nyckeln där också, utan att du behöver skriva något. Visa inte koden för någon annan.</p>
+        <button class="btn sec" id="pair-btn" type="button">Visa QR-kod för mobilen</button>
+        <div id="qr" style="margin-top:10px"></div>
+      </div>
     </details>
   </section>
 </main>
@@ -229,9 +234,23 @@ function renderRefs() {
 }
 
 // ---------- GitHub-skrivning ----------
+// Kopplingslänk från datorn: nyckeln ligger efter # och skickas aldrig till någon server.
+if (location.hash.startsWith('#k=')) {
+  localStorage.setItem('fv-token', decodeURIComponent(location.hash.slice(3)));
+  history.replaceState(null, '', location.pathname);
+  setTimeout(() => { $('#a-warn').innerHTML = '✓ Mobilen är kopplad. Lägg nu till sidan på hemskärmen (Dela → Lägg till på hemskärmen) om du inte redan gjort det.'; document.querySelector('[data-tab=add]').click(); }, 50);
+}
 const token = () => localStorage.getItem('fv-token') || '';
 $('#tok').value = token();
-$('#tok-save').onclick = () => { localStorage.setItem('fv-token', $('#tok').value.trim()); $('#tok-save').textContent = 'Sparad ✓'; $('#a-warn').textContent = ''; };
+$('#pair').hidden = !token();
+$('#tok-save').onclick = () => { localStorage.setItem('fv-token', $('#tok').value.trim()); $('#tok-save').textContent = 'Sparad ✓'; $('#a-warn').textContent = ''; $('#pair').hidden = !token(); };
+$('#pair-btn').onclick = async () => {
+  if (!window.qrcode) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+  const q = qrcode(0, 'M'); q.addData(location.origin + location.pathname + '#k=' + encodeURIComponent(token())); q.make();
+  $('#qr').innerHTML = q.createSvgTag({ cellSize: 5, margin: 4, scalable: true });
+  $('#qr svg').style.cssText = 'width:240px;height:240px;background:#fff;border-radius:8px';
+  setTimeout(() => { $('#qr').innerHTML = ''; }, 120000);
+};
 if (!token()) { $('#setup').open = true; $('#a-warn').innerHTML = '⚠️ För att kunna spara behövs en GitHub-nyckel. Lägg in den under <b>Inställningar</b> längst ner.'; }
 
 async function gh(path, opts = {}) {
