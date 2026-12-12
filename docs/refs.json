@@ -1,0 +1,41 @@
+[
+ {
+  "id": "plagg-8a40",
+  "name": "Brun stickad tröja",
+  "keywords": [
+   "brun stickad tröja",
+   "stickad tröja"
+  ],
+  "min_price": 0.0,
+  "max_price": 900.0,
+  "sizes": [
+   "m",
+   "l"
+  ],
+  "colors": [
+   "brun"
+  ],
+  "brands": [],
+  "comment": "Vintage, ive leuge stil, v ringad, gärna ull men annat går bra",
+  "images": [
+   "refs/plagg-8a40/bild1.jpg"
+  ],
+  "sources": [
+   "vinted",
+   "sellpy"
+  ],
+  "threshold": null,
+  "auto": {
+   "type": "stickad tröja",
+   "color": "brun",
+   "material": "",
+   "pattern": "",
+   "queries": [
+    "brun stickad tröja",
+    "stickad tröja"
+   ],
+   "name": "Brun stickad tröja"
+  },
+  "active": true
+ }
+]
