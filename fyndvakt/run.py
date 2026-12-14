@@ -41,7 +41,19 @@ QUALITY_WORDS = [
     "gore-tex", "goretex", "selvedge", "100% bomull", "100% cotton", "handgjord", "handmade",
 ]
 
-DEFAULT_THRESHOLD = {"marqo-fashionSigLIP": 0.80, "clip-vit-b-32": 0.82}
+# Kalibrerat på riktiga körningar: samma typ av plagg hamnar runt 0.65-0.80 med modemodellen.
+DEFAULT_THRESHOLD = {"marqo-fashionSigLIP": 0.72, "clip-vit-b-32": 0.80}
+NEAR_MARGIN = 0.05  # "nästan"-träffar visas i appen men ger ingen notis
+
+# Ord i din kommentar som blir en extra sökning ("v-ringad stickad tröja")
+COMMENT_TERMS = {
+    "v-ringad": "v-ringad", "v ringad": "v-ringad", "v-neck": "v-ringad", "rundringad": "rundringad",
+    "polokrage": "polo", "turtleneck": "polo", "flätstickad": "flätstickad", "kabelstickad": "flätstickad",
+    "ull": "ull", "merino": "merino", "lammull": "lammull", "kashmir": "kashmir", "cashmere": "kashmir",
+    "mohair": "mohair", "alpacka": "alpacka", "tweed": "tweed", "manchester": "manchester", "linne": "linne",
+    "mocka": "mocka", "läder": "läder", "vintage": "vintage", "retro": "retro", "oversize": "oversize",
+    "ivy": "ivy league", "college": "college", "preppy": "preppy", "randig": "randig", "rutig": "rutig",
+}
 
 
 def now_iso() -> str:
@@ -103,6 +115,16 @@ def apply_auto(ref: Reference, auto: dict) -> None:
     ref.auto = auto
     if not ref.keywords:
         ref.keywords = list(auto["queries"])
+        # Lägg till sökningar från din kommentar, t.ex. "v-ringad" och "ull".
+        c = " " + ref.comment.lower() + " "
+        extra = []
+        for k, term in COMMENT_TERMS.items():
+            if re.search(r"(?<![\wåäö])" + re.escape(k) + r"(?![\wåäö])", c) and term not in extra:
+                extra.append(term)
+        for term in extra[:3]:
+            q = f"{term} {auto['type']}"
+            if q not in ref.keywords:
+                ref.keywords.append(q)
     if not ref.name:
         ref.name = auto["name"]
     if not ref.colors and auto.get("color"):
@@ -197,6 +219,18 @@ def main() -> None:
     for ref in refs:
         rv = ref_vectors(ref, emb, vcache)
         threshold = ref.threshold or DEFAULT_THRESHOLD.get(emb.name, 0.8)
+        # Ändrade inställningar eller gräns = bedöm om allt och räkna som ny bevakning.
+        sig = hashlib.sha1(json.dumps([ref.keywords, ref.min_price, ref.max_price, ref.sizes, threshold,
+                                       ref.sources, ref.exclude, emb.name], ensure_ascii=False).encode()).hexdigest()[:12]
+        if state.setdefault("ref_sig", {}).get(ref.id) != sig:
+            if ref.id in state["ref_sig"]:
+                log.info("%s: inställningarna har ändrats, bedömer om", ref.name)
+            seen = {k: v for k, v in seen.items() if not k.startswith(ref.id + "|")}
+            matches[:] = [m for m in matches if m["ref_id"] != ref.id]
+            match_keys = {(m["ref_id"], m["key"]) for m in matches}
+            if ref.id in state["initialized_refs"]:
+                state["initialized_refs"].remove(ref.id)
+            state["ref_sig"][ref.id] = sig
         first_run = ref.id not in state["initialized_refs"]
         candidates: dict[str, Item] = {}
         for sname, src in source_objs.items():
@@ -218,8 +252,6 @@ def main() -> None:
         # Bara annonser vi inte redan bedömt för just den här referensen.
         fresh = [it for it in candidates.values()
                  if f"{ref.id}|{it.key}" not in seen and it.image_url and passes_filters(ref, it)]
-        for it in candidates.values():
-            seen.setdefault(f"{ref.id}|{it.key}", int(time.time()))
         log.info("%s: %d kandidater, %d nya att bedöma", ref.name, len(candidates), len(fresh))
         for it in fresh:
             stats[it.source]["new"] += 1
@@ -228,6 +260,10 @@ def main() -> None:
 
         imgs = fetch_images([it.image_url for it in fresh])
         pairs = [(it, im) for it, im in zip(fresh, imgs) if im is not None]
+        # Markera som bedömda (bilder som inte gick att hämta provas igen nästa gång).
+        for it in candidates.values():
+            if not passes_filters(ref, it) or any(it is p[0] for p in pairs):
+                seen.setdefault(f"{ref.id}|{it.key}", int(time.time()))
         if not pairs:
             continue
         iv = emb.embed_images([im for _, im in pairs])
@@ -237,18 +273,21 @@ def main() -> None:
             b, why = bonus(ref, it)
             scored.append((float(s) + b, float(s), why, it))
         scored.sort(key=lambda x: -x[0])
-        top = ", ".join(f"{x[1]:.3f}" for x in scored[:5])
+        top = ", ".join(f"{x[0]:.3f}" for x in scored[:5])
         log.info("%s: högsta likhet %s (gräns %.2f)", ref.name, top, threshold)
 
         for score, sim, why, it in scored:
-            if score < threshold or (ref.id, it.key) in match_keys:
+            if score < threshold - NEAR_MARGIN or (ref.id, it.key) in match_keys:
                 continue
+            near = score < threshold
             m = {
                 "ref_id": ref.id, "ref_name": ref.name, "key": it.key, "score": round(score, 4),
-                "similarity": round(sim, 4), "why": why, "found_at": now_iso(), **it.to_dict(),
+                "similarity": round(sim, 4), "why": why, "found_at": now_iso(), "near": near, **it.to_dict(),
             }
             matches.append(m)
             match_keys.add((ref.id, it.key))
+            if near:
+                continue
             if first_run:
                 first_run_counts[ref.name] = first_run_counts.get(ref.name, 0) + 1
             else:

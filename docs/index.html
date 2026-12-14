@@ -75,6 +75,7 @@
       <select id="f-src"><option value="">Alla sajter</option><option>vinted</option><option>sellpy</option></select>
       <select id="f-sort"><option value="new">Nyast först</option><option value="score">Mest lik</option><option value="price">Billigast</option></select>
       <label class="chk"><input type="checkbox" id="f-hide"> Dölj sedda</label>
+      <label class="chk"><input type="checkbox" id="f-near" checked> Visa nästan-träffar</label>
     </div>
     <div class="grid" id="grid"></div>
   </section>
@@ -170,6 +171,7 @@ function ago(iso) {
 async function load() {
   const [m, r, st] = await Promise.all([getJSON('matches.json'), getJSON('refs.json'), getJSON('status.json')]);
   MATCHES = m || []; REFS = r || [];
+  if (st && token() && Date.now() - new Date(st.last_run) > 20 * 60000) triggerRun();
   if (st) {
     const bad = Object.entries(st.sources || {}).filter(([, v]) => !v.ok).map(([k]) => k);
     $('#status').textContent = `Senaste sökning ${ago(st.last_run)}` + (bad.length ? ` · problem: ${bad.join(', ')}` : '');
@@ -180,8 +182,8 @@ async function load() {
 }
 
 function renderMatches() {
-  const ref = $('#f-ref').value, src = $('#f-src').value, sort = $('#f-sort').value, hide = $('#f-hide').checked;
-  let list = MATCHES.filter(m => (!ref || m.ref_id === ref) && (!src || m.source === src) && (!hide || !seenSet.has(m.key)));
+  const ref = $('#f-ref').value, src = $('#f-src').value, sort = $('#f-sort').value, hide = $('#f-hide').checked, near = $('#f-near').checked;
+  let list = MATCHES.filter(m => (!ref || m.ref_id === ref) && (!src || m.source === src) && (!hide || !seenSet.has(m.key)) && (near || !m.near));
   if (sort === 'score') list.sort((a, b) => b.score - a.score);
   if (sort === 'price') list.sort((a, b) => (a.price ?? 1e9) - (b.price ?? 1e9));
   const g = $('#grid');
@@ -192,7 +194,7 @@ function renderMatches() {
   g.innerHTML = list.slice(0, 400).map(m => `
     <a class="card ${seenSet.has(m.key) ? 'seen' : ''}" href="${esc(m.url)}" target="_blank" rel="noopener" data-key="${esc(m.key)}">
       <img loading="lazy" src="${esc(m.image_url)}" alt="">
-      <span class="pill">${Math.round(m.similarity * 100)}% · ${esc(m.source)}</span>
+      <span class="pill">${m.near ? 'Nästan · ' : ''}${Math.round(m.score * 100)}% · ${esc(m.source)}</span>
       ${m.found_at > lastVisit && !seenSet.has(m.key) ? '<span class="new" title="Ny sedan sist"></span>' : ''}
       <div class="b">
         <span class="t" title="${esc(m.title)}">${esc(m.title)}</span>
@@ -206,7 +208,7 @@ function renderMatches() {
     c.classList.add('seen');
   }));
 }
-['#f-ref', '#f-src', '#f-sort', '#f-hide'].forEach(s => $(s).onchange = renderMatches);
+['#f-ref', '#f-src', '#f-sort', '#f-hide', '#f-near'].forEach(s => $(s).onchange = renderMatches);
 
 function renderRefs() {
   const el = $('#refs');
@@ -252,6 +254,13 @@ $('#pair-btn').onclick = async () => {
   setTimeout(() => { $('#qr').innerHTML = ''; }, 120000);
 };
 if (!token()) { $('#setup').open = true; $('#a-warn').innerHTML = '⚠️ För att kunna spara behövs en GitHub-nyckel. Lägg in den under <b>Inställningar</b> längst ner.'; }
+
+// Startar en sökning direkt när du öppnar appen, om det var länge sen (kräver Actions-rättighet på nyckeln).
+let triggered = false;
+async function triggerRun() {
+  if (triggered) return; triggered = true;
+  try { await gh('/actions/workflows/sok.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main' }) }); } catch (e) { /* nyckeln saknar Actions-rätt */ }
+}
 
 async function gh(path, opts = {}) {
   const r = await fetch(API + path, { ...opts, headers: { Authorization: `Bearer ${token()}`, Accept: 'application/vnd.github+json', ...(opts.body ? {'Content-Type': 'application/json'} : {}) } });
