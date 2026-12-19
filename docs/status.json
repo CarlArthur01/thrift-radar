@@ -1,18 +1,18 @@
 {
- "last_run": "2026-12-19T08:39:17Z",
- "seconds": 44.9,
+ "last_run": "2026-12-19T14:41:15Z",
+ "seconds": 71.9,
  "model": "marqo-fashionSigLIP",
  "sources": {
   "vinted": {
-   "fetched": 480,
-   "new": 145,
+   "fetched": 479,
+   "new": 161,
    "ok": true
   },
   "sellpy": {
    "fetched": 500,
-   "new": 2,
+   "new": 5,
    "ok": true
   }
  },
- "new_matches": 13
+ "new_matches": 10
 }
